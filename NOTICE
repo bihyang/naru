@@ -1,0 +1,19 @@
+Naru
+Copyright (C) 2026 전지훈
+Licensed under the GNU General Public License v3.0 or later (see LICENSE).
+
+Third-party references and runtime dependencies
+-----------------------------------------------
+
+Apple LZFSE / LZVN format reference
+  The independent decmpfs implementation uses the opcode and format definitions
+  documented by Apple's LZFSE reference project as a behavioral reference.
+  No LZFSE source code is included. The reference project is published under
+  the Apache License 2.0: https://github.com/lzfse/lzfse
+
+WinFsp (runtime dependency)
+  naru-mount links against WinFsp's FUSE compatibility layer. The Naru installer
+  bundles the unmodified, officially signed WinFsp MSI and installs it only when
+  WinFsp is not already present.
+  WinFsp is Copyright (C) Bill Zissimopoulos and is licensed under GPLv3 with
+  a FLOSS exception: https://github.com/winfsp/winfsp

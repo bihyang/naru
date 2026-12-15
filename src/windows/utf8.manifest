@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<!--
+  윈도우에서 main(int argc, char** argv) 의 argv 는 프로세스 ANSI 코드페이지로
+  변환되어 들어온다. 한국어 로캘이면 CP949 라, 맥 디스크에 흔한 한글·NFD 경로가
+  도구에 닿기도 전에 손실 변환된다. 코드는 그 바이트를 UTF-8 로 읽으므로
+  "경로 없음" 으로 끝난다.
+
+  여기서 ANSI 코드페이지 자체를 UTF-8 로 못박는다. 그러면 argv 도, 좁은 문자열을
+  받는 Win32 A 계열 API 도 전부 UTF-8 이 되어 코드가 이미 하고 있던 가정과 맞는다.
+  (Windows 10 1903 이상)
+-->
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <application xmlns="urn:schemas-microsoft-com:asm.v3">
+    <windowsSettings>
+      <activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">UTF-8</activeCodePage>
+    </windowsSettings>
+  </application>
+  <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1">
+    <application>
+      <!-- Windows 10 / 11 -->
+      <supportedOS Id="{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}"/>
+    </application>
+  </compatibility>
+</assembly>
