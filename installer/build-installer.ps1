@@ -1,26 +1,42 @@
-# Naru 설치 파일을 만든다: build\installer\NaruSetup-<버전>.exe
-# 준비물: 먼저 Release 빌드, Inno Setup 6 (winget install JRSoftware.InnoSetup)
+param(
+    [string]$MsiPath = (Join-Path $PSScriptRoot 'winfsp.msi'),
+    [switch]$VerifyOnly
+)
 $ErrorActionPreference = 'Stop'
-$here = $PSScriptRoot
-$msi = Join-Path $here 'winfsp.msi'
-
-# WinFsp 설치 파일(공식 서명본)을 받아 함께 넣는다.
-if (-not (Test-Path $msi)) {
-    $dl = Join-Path $env:TEMP ('winfsp-' + [guid]::NewGuid())
-    winget download --id WinFsp.WinFsp -e -d $dl --accept-source-agreements --accept-package-agreements | Out-Null
-    $got = Get-ChildItem $dl -Filter *.msi | Select-Object -First 1
-    if (-not $got) { throw 'WinFsp MSI를 받지 못했습니다.' }
-    $sig = Get-AuthenticodeSignature $got.FullName
-    if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'NAVIMATICS') {
-        throw "WinFsp MSI 서명이 올바르지 않습니다: $($sig.Status)"
+$version = '2.2.26323'
+$expectedHash = '36CE01F9EEDBBE6842B7FB4BEDC79D7D4F71983E8ACEB6877B46A07B331C7E19'
+$officialUrl = "https://github.com/winfsp/winfsp/releases/download/v2.2/winfsp-$version.msi"
+function Assert-WinFspPackage([string]$Path) {
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw 'Pinned WinFsp MSI missing.' }
+    $actualHash = (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash
+    if ($actualHash -ne $expectedHash) { throw "WinFsp MSI SHA-256 mismatch; expected WinFsp $version." }
+    $sig = Get-AuthenticodeSignature -LiteralPath $Path
+    if ($sig.Status -ne 'Valid' -or -not $sig.SignerCertificate -or $sig.SignerCertificate.Subject -notmatch '(?:^|,\s*)CN=NAVIMATICS LLC(?:,|$)') {
+        throw "WinFsp MSI signature or publisher not verified: $($sig.Status)."
     }
-    Copy-Item $got.FullName $msi
-    Remove-Item $dl -Recurse -Force
 }
-
+if ($VerifyOnly) {
+    Assert-WinFspPackage $MsiPath
+    Write-Output "WinFsp ${version}: pinned SHA-256 and publisher signature verified."
+    return
+}
+if ($PSBoundParameters.ContainsKey('MsiPath')) { throw 'Use the default installer cache when building; -MsiPath is only for -VerifyOnly.' }
+if (-not (Test-Path -LiteralPath $MsiPath)) {
+    $download = Join-Path $PSScriptRoot ('winfsp-' + [guid]::NewGuid().ToString('N') + '.partial.msi')
+    try {
+        Invoke-WebRequest -UseBasicParsing -Uri $officialUrl -OutFile $download
+        Assert-WinFspPackage $download
+        Move-Item -LiteralPath $download -Destination $MsiPath
+    }
+    finally {
+        if (Test-Path -LiteralPath $download) { Remove-Item -LiteralPath $download -Force }
+    }
+}
+Assert-WinFspPackage $MsiPath
 $iscc = @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe",
           "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
-          "$env:ProgramFiles\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
-if (-not $iscc) { throw 'Inno Setup 6(ISCC.exe)을 찾지 못했습니다.' }
-& $iscc (Join-Path $here 'naru.iss')
-if ($LASTEXITCODE -ne 0) { throw "ISCC 실패: $LASTEXITCODE" }
+          "$env:ProgramFiles\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+if (-not $iscc) { throw 'Inno Setup 6 (ISCC.exe) is required.' }
+& $iscc (Join-Path $PSScriptRoot 'naru.iss')
+if ($LASTEXITCODE -ne 0) { throw "ISCC failed: $LASTEXITCODE" }
+
