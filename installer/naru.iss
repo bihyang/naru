@@ -38,9 +38,6 @@ Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\NOTICE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#WinFspMsi}"; DestDir: "{tmp}"; Flags: deleteafterinstall
 
-[Run]
-Filename: "{app}\naru-service.exe"; Parameters: "install"; Flags: runhidden waituntilterminated; StatusMsg: "Naru 서비스를 시작하는 중..."
-
 [UninstallRun]
 Filename: "{app}\naru-service.exe"; Parameters: "uninstall"; Flags: runhidden waituntilterminated; RunOnceId: "NaruService"
 
@@ -106,6 +103,15 @@ begin
       end;
       // Naru 가 설치했다는 표시: 제거할 때 같이 지운다.
       RegWriteStringValue(HKLM, NaruKey, 'WinFspProductCode', WinFspProductCode());
+    end;
+    // WinFsp must be installed and running before Naru starts scanning disks.
+    WizardForm.StatusLabel.Caption := 'Naru 서비스를 시작하는 중...';
+    if not Exec(ExpandConstant('{app}\naru-service.exe'), 'install', '', SW_HIDE,
+                ewWaitUntilTerminated, Code) or (Code <> 0) then
+    begin
+      SuppressibleMsgBox('Naru 또는 WinFsp 서비스 시작에 실패했습니다 (코드 ' +
+                         IntToStr(Code) + ').', mbError, MB_OK, IDOK);
+      Abort;
     end;
   end;
 end;

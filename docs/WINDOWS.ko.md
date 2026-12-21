@@ -1,8 +1,8 @@
 # Windows 빌드 및 읽기 테스트
 
-이번 프리뷰는 **소스 배포**입니다. 설치 EXE나 자동 마운트 서비스는 제공하지 않습니다.
+[설치 프리뷰 릴리스](https://github.com/bihyang/naru/releases/tag/v0.1.0-preview)에서 Windows x64 설치 파일과 SHA-256을 받을 수 있습니다. 설치에는 관리자 권한이 필요합니다. Naru 설치 파일은 코드 서명되지 않았으며, 포함된 WinFsp MSI는 공식 서명본입니다. 검증에는 비암호화 합성 APFS VHD 사본을 사용했습니다.
 
-1. [소스 프리뷰 릴리스](https://github.com/bihyang/naru/releases/tag/v0.1.0-source-preview)에서 소스 ZIP을 받습니다.
+1. [설치 프리뷰 릴리스](https://github.com/bihyang/naru/releases/tag/v0.1.0-preview)에서 소스 ZIP을 받습니다.
 2. Windows x64에서 Visual Studio 2022의 C++ 빌드 도구, CMake, 그리고 [공식 WinFsp](https://winfsp.dev/)의 Developer 구성을 준비합니다. 현재 CMake 구성은 `apfsutil`만 빌드할 때도 WinFsp SDK를 확인합니다.
 3. ZIP을 푼 소스 최상위 폴더에서 다음을 실행합니다.
 
