@@ -56,6 +56,71 @@ std::wstring LogDir() {
   return std::wstring(pd) + L"\\Naru";
 }
 
+// WinFsp 2.2+ registers a versioned driver. Use the installed DLL to find
+// its matching service; older WinFsp versions use the unversioned name.
+DWORD WinFspDriverName(std::wstring& name) {
+  wchar_t dir[MAX_PATH]{};
+  DWORD size = sizeof dir;
+  const LSTATUS reg = RegGetValueW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\WinFsp", L"InstallDir",
+                                  RRF_RT_REG_SZ | RRF_SUBKEY_WOW6432KEY, nullptr, dir, &size);
+  if (reg != ERROR_SUCCESS) return reg;
+  if (!dir[0]) return ERROR_PATH_NOT_FOUND;
+  std::wstring path(dir);
+  if (path.back() != L'\\') path += L'\\';
+  path += L"bin\\winfsp-x64.dll";
+  HMODULE dll = LoadLibraryExW(path.c_str(), nullptr,
+                               LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
+  if (!dll) return GetLastError();
+  name = L"WinFsp";
+  using SxsIdent = PWSTR (*)();
+  if (auto ident = reinterpret_cast<SxsIdent>(GetProcAddress(dll, "FspSxsIdent"))) {
+    if (const wchar_t* suffix = ident(); suffix && *suffix) {
+      name += L"+";
+      name += suffix;
+    }
+  }
+  FreeLibrary(dll);
+  return ERROR_SUCCESS;
+}
+
+// StartService can return before a service reaches SERVICE_RUNNING.
+DWORD WaitForRunning(SC_HANDLE svc) {
+  SERVICE_STATUS status{};
+  for (int i = 0; i < 60; ++i) {
+    if (!QueryServiceStatus(svc, &status)) return GetLastError();
+    if (status.dwCurrentState == SERVICE_RUNNING) return ERROR_SUCCESS;
+    if (status.dwCurrentState == SERVICE_STOPPED)
+      return status.dwWin32ExitCode ? status.dwWin32ExitCode : ERROR_SERVICE_NOT_ACTIVE;
+    Sleep(500);
+  }
+  return ERROR_TIMEOUT;
+}
+
+DWORD StartWinFspDriver() {
+  std::wstring name;
+  DWORD error = WinFspDriverName(name);
+  if (error != ERROR_SUCCESS) return error;
+  SC_HANDLE scm = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT);
+  if (!scm) return GetLastError();
+  SC_HANDLE svc = OpenServiceW(scm, name.c_str(), SERVICE_START | SERVICE_QUERY_STATUS);
+  if (!svc) {
+    error = GetLastError();
+  } else {
+    SERVICE_STATUS status{};
+    if (!QueryServiceStatus(svc, &status))
+      error = GetLastError();
+    else if (status.dwServiceType != SERVICE_FILE_SYSTEM_DRIVER)
+      error = ERROR_INVALID_SERVICE_CONTROL;
+    else if (status.dwCurrentState == SERVICE_STOPPED &&
+             !StartServiceW(svc, 0, nullptr) && GetLastError() != ERROR_SERVICE_ALREADY_RUNNING)
+      error = GetLastError();
+    else
+      error = WaitForRunning(svc);
+    CloseServiceHandle(svc);
+  }
+  CloseServiceHandle(scm);
+  return error;
+}
 std::wstring ExeDir() {
   wchar_t path[MAX_PATH]{};
   GetModuleFileNameW(nullptr, path, MAX_PATH);
@@ -211,6 +276,18 @@ void WINAPI ServiceMain(DWORD, LPWSTR*) {
   g_status.dwControlsAccepted = SERVICE_ACCEPT_STOP | SERVICE_ACCEPT_SHUTDOWN;
   SetServiceStatus(g_status_handle, &g_status);
 
+  // SCM must release its startup lock before we start another service.
+  // The installer starts the driver first; this also covers later boots.
+  const DWORD driver_error = StartWinFspDriver();
+  if (driver_error != ERROR_SUCCESS) {
+    if (notify) UnregisterDeviceNotification(notify);
+    g_status.dwCurrentState = SERVICE_STOPPED;
+    g_status.dwControlsAccepted = 0;
+    g_status.dwWin32ExitCode = driver_error;
+    SetServiceStatus(g_status_handle, &g_status);
+    return;
+  }
+
   HANDLE waits[] = {g_quit, g_wake};
   bool first = true;
   for (;;) {
@@ -255,6 +332,11 @@ int Uninstall() {
 }
 
 int Install() {
+  const DWORD driver_error = StartWinFspDriver();
+  if (driver_error != ERROR_SUCCESS) {
+    SetLastError(driver_error);
+    return Fail("WinFsp driver start");
+  }
   const std::wstring dir = InstallDir();
   SC_HANDLE scm = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_ALL_ACCESS);
   if (!scm) return Fail("서비스 관리자 열기 (관리자 권한 필요)");
@@ -286,10 +368,17 @@ int Install() {
   }
   SERVICE_DESCRIPTIONW desc{const_cast<wchar_t*>(L"맥(APFS) 디스크를 연결하면 자동으로 드라이브로 엽니다.")};
   ChangeServiceConfig2W(svc, SERVICE_CONFIG_DESCRIPTION, &desc);
+  DWORD start_error = ERROR_SUCCESS;
   if (!StartServiceW(svc, 0, nullptr) && GetLastError() != ERROR_SERVICE_ALREADY_RUNNING)
-    return Fail("서비스 시작");
+    start_error = GetLastError();
+  else
+    start_error = WaitForRunning(svc);
   CloseServiceHandle(svc);
   CloseServiceHandle(scm);
+  if (start_error != ERROR_SUCCESS) {
+    SetLastError(start_error);
+    return Fail("Naru service start");
+  }
   std::puts("Naru를 설치했습니다. 이제 맥 디스크를 꽂으면 자동으로 열립니다.");
   return 0;
 }
