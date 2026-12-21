@@ -1,14 +1,16 @@
 # 나루 · Naru
 
-Windows에서 Mac의 APFS 저장장치에 접근하기 위한 오픈소스 도구입니다. **현재 공개판은 Windows x64 개발자용 소스 프리뷰입니다.** 탐색기에서 외장 디스크를 바로 쓰는 설치판은 이번 공개에 포함하지 않았습니다.
+Windows에서 Mac의 APFS 저장장치에 접근하기 위한 오픈소스 도구입니다. 현재 **Windows x64 설치 프리뷰**를 제공합니다.
 
-[프리뷰 소스 다운로드](https://github.com/bihyang/naru/releases/tag/v0.1.0-source-preview) · [Windows 빌드 및 검증 가이드](docs/WINDOWS.ko.md) · [노트북 검증 결과](docs/QA.ko.md)
+[프리뷰 설치 파일 및 소스](https://github.com/bihyang/naru/releases/tag/v0.1.0-preview) · [Windows 빌드 및 검증 가이드](docs/WINDOWS.ko.md) · [검증 결과](docs/QA.ko.md)
 
 ## 확인한 기능
 
-윈도우 노트북에서 읽기 전용 진단 도구 `apfsutil`로 암호화되지 않은 합성 APFS RAW와 고정 VHD **파일**을 검사했습니다. 두 이미지에서 정보·디렉터리 목록 조회, 파일 읽기 6건, 범위 읽기 2건을 통과했고 이미지 체크섬은 그대로였습니다.
+- Windows 11 Sandbox에서 새 설치 후 WinFsp 드라이버 및 Naru 서비스 자동 시작.
+- 비암호화 합성 APFS VHD 연결 후 탐색기 자동 마운트, 파일 읽기 및 쓰기, 정상 분리·재연결 후 기존 파일 3개와 새 파일 1개의 SHA-256 일치.
+- Windows 노트북에서 합성 APFS RAW 및 고정 VHD 파일 읽기 전용 검사 통과.
 
-**확인하지 않은 기능:** 새 PC 설치·제거, 탐색기 자동 연결, 실제 USB/SSD, 쓰기, 분리 후 복구, 암호화 볼륨. 코드에 마운트와 서비스가 포함돼 있지만 이번 시험으로 동작을 보장하지는 않습니다. 중요한 원본 대신 합성 이미지나 백업 사본을 사용하세요. Windows에서 초기화·포맷을 제안하면 취소하세요.
+**미검증 범위:** Windows 10에서의 설치, 설치 제거, Windows 재부팅 후 자동 시작, 실제 USB/SSD, 암호화 볼륨. 중요한 원본 대신 합성 이미지나 백업 사본을 사용하세요. Windows에서 초기화·포맷을 제안하면 취소하세요.
 
 ## 라이선스
 
